@@ -43,7 +43,7 @@ enum class MultiplayerTransport {
 }
 
 class GhostsViewModel(
-    private val repository: FirebaseRepository,
+    private val repository: FirebaseRepository?,
     private val controlsDataStore: ControlsDataStore,
     private val lanMultiplayer: LocalLanMultiplayer,
     val currentUserId: String
@@ -54,23 +54,41 @@ class GhostsViewModel(
     val controlsConfig: StateFlow<ControlsConfig> = controlsDataStore.controlsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), ControlsConfig())
 
-    val profileState: StateFlow<UiState<SurvivorProfile?>> = repository.observeProfile(currentUserId)
-        .map<SurvivorProfile?, UiState<SurvivorProfile?>> { UiState.Success(it) }
-        .catch { error ->
-            val firestoreError = unwrapFirestoreError(error) ?: throw error
-            Log.w(TAG, "Profile observe error", firestoreError)
-            emit(UiState.Error(firestoreError.message ?: "Error cargando perfil"))
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    val profileState: StateFlow<UiState<SurvivorProfile?>> = if (repository != null) {
+        repository.observeProfile(currentUserId)
+            .map<SurvivorProfile?, UiState<SurvivorProfile?>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = unwrapFirestoreError(error) ?: throw error
+                Log.w(TAG, "Profile observe error", firestoreError)
+                emit(UiState.Error(firestoreError.message ?: "Error cargando perfil"))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    } else {
+        MutableStateFlow(
+            UiState.Success(
+                SurvivorProfile(
+                    id = currentUserId,
+                    userId = currentUserId,
+                    callsign = "Ghost_Local"
+                )
+            )
+        )
+    }
 
-    val savedMatchesState: StateFlow<UiState<List<SavedMatch>>> = repository.observeSavedMatches(currentUserId)
-        .map<List<SavedMatch>, UiState<List<SavedMatch>>> { UiState.Success(it) }
-        .catch { error ->
-            val firestoreError = unwrapFirestoreError(error) ?: throw error
-            Log.w(TAG, "SavedMatches observe error", firestoreError)
-            emit(UiState.Error(firestoreError.message ?: "Error cargando partidas guardadas"))
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    val savedMatchesState: StateFlow<UiState<List<SavedMatch>>> = if (repository != null) {
+        repository.observeSavedMatches(currentUserId)
+            .map<List<SavedMatch>, UiState<List<SavedMatch>>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = unwrapFirestoreError(error) ?: throw error
+                Log.w(TAG, "SavedMatches observe error", firestoreError)
+                emit(UiState.Error(firestoreError.message ?: "Error cargando partidas guardadas"))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    } else {
+        controlsDataStore.savedMatchesFlow
+            .map<List<SavedMatch>, UiState<List<SavedMatch>>> { UiState.Success(it) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+    }
 
     val lanRooms: StateFlow<List<DiscoveredLanRoom>> = lanMultiplayer.discoveredRooms
     val lanSession: StateFlow<LanSessionState> = lanMultiplayer.session
@@ -96,16 +114,18 @@ class GhostsViewModel(
     private var matchSyncJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            val callsign = Firebase.auth.currentUser?.displayName?.ifBlank { "Ghost_01" } ?: "Ghost_01"
-            val cfg = controlsConfig.value
-            repository.ensureProfile(
-                callsign = callsign,
-                sensitivity = cfg.aimSensitivity.toDouble(),
-                touchScale = cfg.globalTouchScale.toDouble(),
-                invertY = cfg.invertY,
-                autoSprint = cfg.autoSprint
-            )
+        if (repository != null) {
+            viewModelScope.launch {
+                val callsign = Firebase.auth.currentUser?.displayName?.ifBlank { "Ghost_01" } ?: "Ghost_01"
+                val cfg = controlsConfig.value
+                repository.ensureProfile(
+                    callsign = callsign,
+                    sensitivity = cfg.aimSensitivity.toDouble(),
+                    touchScale = cfg.globalTouchScale.toDouble(),
+                    invertY = cfg.invertY,
+                    autoSprint = cfg.autoSprint
+                )
+            }
         }
     }
 
@@ -137,10 +157,11 @@ class GhostsViewModel(
         _activeSimulation.value = sim
 
         if (transport == MultiplayerTransport.ONLINE_FIRESTORE) {
+            val repo = repository ?: return
             val lobby = _activeOnlineLobby.value ?: return
             if (lobby.hostId == currentUserId && lobby.status == "waiting") {
                 viewModelScope.launch {
-                    repository.updateLobbyMatchState(
+                    repo.updateLobbyMatchState(
                         lobbyId = lobby.id,
                         mapId = mapId,
                         status = "playing",
@@ -150,7 +171,7 @@ class GhostsViewModel(
                     )
                 }
             }
-            startOnlineGameSync(sim, lobby.id)
+            startOnlineGameSync(sim, lobby.id, repo)
         } else if (transport == MultiplayerTransport.LOCAL_LAN) {
             if (lanSession.value.isHosting) {
                 lanMultiplayer.startLanMatch()
@@ -159,7 +180,7 @@ class GhostsViewModel(
         }
     }
 
-    private fun startOnlineGameSync(sim: GameSimulation, lobbyId: String) {
+    private fun startOnlineGameSync(sim: GameSimulation, lobbyId: String, repo: FirebaseRepository) {
         matchSyncJob = viewModelScope.launch {
             launch {
                 _onlinePlayers.collect { peers ->
@@ -180,7 +201,7 @@ class GhostsViewModel(
                 if (lobby != null) {
                     val callsign = (profileState.value as? UiState.Success)?.data?.callsign ?: "Ghost"
                     val hud = sim.snapshotHud()
-                    repository.pushLocalPlayerState(
+                    repo.pushLocalPlayerState(
                         lobbyId = lobbyId,
                         memberUids = lobby.memberUids,
                         state = LobbyPlayerState(
@@ -203,7 +224,7 @@ class GhostsViewModel(
                     )
                     if (lobby.hostId == currentUserId) {
                         if (lobby.round.toInt() != hud.round || lobby.powerOn != hud.powerOn || lobby.openedDoors != hud.openedDoors) {
-                            repository.updateLobbyMatchState(
+                            repo.updateLobbyMatchState(
                                 lobbyId = lobbyId,
                                 mapId = hud.mapId,
                                 status = if (hud.isGameOver) "finished" else "playing",
@@ -270,7 +291,11 @@ class GhostsViewModel(
         if (_activeTransport.value != MultiplayerTransport.SOLO) return
         viewModelScope.launch {
             val saved = sim.toSavedMatch(currentUserId)
-            repository.saveMatchProgress(activeSaveId, saved)
+            if (repository != null) {
+                repository.saveMatchProgress(activeSaveId, saved)
+            } else {
+                controlsDataStore.saveMatchLocally(activeSaveId, saved)
+            }
         }
     }
 
@@ -278,25 +303,31 @@ class GhostsViewModel(
         val sim = _activeSimulation.value ?: return
         viewModelScope.launch {
             val saved = sim.toSavedMatch(currentUserId)
-            val res = repository.saveMatchProgress(activeSaveId, saved)
-            val cfg = controlsConfig.value
-            repository.updateProfileStatsAndSettings(
-                roundReached = saved.round,
-                killsDelta = saved.kills,
-                matchesDelta = 1L,
-                aimSensitivity = cfg.aimSensitivity.toDouble(),
-                touchScale = cfg.globalTouchScale.toDouble(),
-                invertY = cfg.invertY,
-                autoSprint = cfg.autoSprint
-            )
-            if (res.isSuccess) {
-                activeSaveId = res.getOrNull()
-                _statusBanner.value = "Progreso guardado (Ronda ${saved.round})"
-                onComplete(true, "Progreso guardado en Ronda ${saved.round}")
+            if (repository != null) {
+                val res = repository.saveMatchProgress(activeSaveId, saved)
+                val cfg = controlsConfig.value
+                repository.updateProfileStatsAndSettings(
+                    roundReached = saved.round,
+                    killsDelta = saved.kills,
+                    matchesDelta = 1L,
+                    aimSensitivity = cfg.aimSensitivity.toDouble(),
+                    touchScale = cfg.globalTouchScale.toDouble(),
+                    invertY = cfg.invertY,
+                    autoSprint = cfg.autoSprint
+                )
+                if (res.isSuccess) {
+                    activeSaveId = res.getOrNull()
+                    _statusBanner.value = "Progreso guardado (Ronda ${saved.round})"
+                    onComplete(true, "Progreso guardado en Ronda ${saved.round}")
+                } else {
+                    val msg = res.exceptionOrNull()?.message ?: "Error al guardar"
+                    _statusBanner.value = msg
+                    onComplete(false, msg)
+                }
             } else {
-                val msg = res.exceptionOrNull()?.message ?: "Error al guardar"
-                _statusBanner.value = msg
-                onComplete(false, msg)
+                activeSaveId = controlsDataStore.saveMatchLocally(activeSaveId, saved)
+                _statusBanner.value = "Progreso guardado en dispositivo (Ronda ${saved.round})"
+                onComplete(true, "Progreso guardado en Ronda ${saved.round}")
             }
         }
     }
@@ -308,21 +339,29 @@ class GhostsViewModel(
 
     fun deleteSavedMatch(saveId: String) {
         viewModelScope.launch {
-            val res = repository.deleteSavedMatch(saveId)
-            if (res.isFailure) {
-                _statusBanner.value = res.exceptionOrNull()?.message ?: "Error eliminando partida"
+            if (repository != null) {
+                val res = repository.deleteSavedMatch(saveId)
+                if (res.isFailure) {
+                    _statusBanner.value = res.exceptionOrNull()?.message ?: "Error eliminando partida"
+                }
+            } else {
+                controlsDataStore.deleteLocalMatch(saveId)
             }
         }
     }
 
     // --- ONLINE LOBBIES ---
     fun createOnlineLobby(mapId: ZombieMapId) {
+        val repo = repository ?: run {
+            _statusBanner.value = "Modo sin Firebase: usa Multijugador Local LAN (Wi-Fi) o agrega google-services.json"
+            return
+        }
         viewModelScope.launch {
             val callsign = (profileState.value as? UiState.Success)?.data?.callsign ?: "Ghost_Host"
-            val res = repository.createOnlineLobby(mapId, callsign)
+            val res = repo.createOnlineLobby(mapId, callsign)
             if (res.isSuccess) {
                 val code = res.getOrThrow()
-                attachOnlineLobbyListeners(code)
+                attachOnlineLobbyListeners(code, repo)
                 _statusBanner.value = "Sala creada: $code"
             } else {
                 _statusBanner.value = res.exceptionOrNull()?.message ?: "Error creando sala"
@@ -331,12 +370,16 @@ class GhostsViewModel(
     }
 
     fun joinOnlineLobby(code: String) {
+        val repo = repository ?: run {
+            _statusBanner.value = "Modo sin Firebase: usa Multijugador Local LAN (Wi-Fi) o agrega google-services.json"
+            return
+        }
         viewModelScope.launch {
             val callsign = (profileState.value as? UiState.Success)?.data?.callsign ?: "Ghost_Peer"
-            val res = repository.joinOnlineLobby(code, callsign)
+            val res = repo.joinOnlineLobby(code, callsign)
             if (res.isSuccess) {
                 val lobby = res.getOrThrow()
-                attachOnlineLobbyListeners(lobby.id)
+                attachOnlineLobbyListeners(lobby.id, repo)
                 _statusBanner.value = "Unido a sala ${lobby.id}"
             } else {
                 _statusBanner.value = res.exceptionOrNull()?.message ?: "Error al unirse"
@@ -344,11 +387,11 @@ class GhostsViewModel(
         }
     }
 
-    private fun attachOnlineLobbyListeners(lobbyId: String) {
+    private fun attachOnlineLobbyListeners(lobbyId: String, repo: FirebaseRepository) {
         lobbyObserveJob?.cancel()
         playersObserveJob?.cancel()
         lobbyObserveJob = viewModelScope.launch {
-            repository.observeLobby(lobbyId)
+            repo.observeLobby(lobbyId)
                 .catch { e ->
                     val fe = unwrapFirestoreError(e) ?: throw e
                     _statusBanner.value = fe.message
@@ -358,7 +401,7 @@ class GhostsViewModel(
                 }
         }
         playersObserveJob = viewModelScope.launch {
-            repository.observeLobbyPlayers(lobbyId)
+            repo.observeLobbyPlayers(lobbyId)
                 .catch { e ->
                     val fe = unwrapFirestoreError(e) ?: throw e
                     Log.w(TAG, "Lobby players error", fe)
@@ -375,8 +418,10 @@ class GhostsViewModel(
         playersObserveJob?.cancel()
         _activeOnlineLobby.value = null
         _onlinePlayers.value = emptyList()
-        viewModelScope.launch {
-            repository.leaveOrCloseLobby(lobby.id, lobby.hostId)
+        repository?.let { repo ->
+            viewModelScope.launch {
+                repo.leaveOrCloseLobby(lobby.id, lobby.hostId)
+            }
         }
     }
 
@@ -401,7 +446,7 @@ class GhostsViewModel(
         viewModelScope.launch {
             controlsDataStore.saveConfig(config)
             _activeSimulation.value?.autoSprint = config.autoSprint
-            repository.updateProfileStatsAndSettings(
+            repository?.updateProfileStatsAndSettings(
                 roundReached = 0L,
                 killsDelta = 0L,
                 matchesDelta = 0L,

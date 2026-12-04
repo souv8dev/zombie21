@@ -50,6 +50,7 @@ import com.example.ui.viewmodel.GhostsViewModel
 import com.example.ui.viewmodel.MultiplayerTransport
 import com.example.ui.viewmodel.UiState
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -94,6 +95,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation(inputBridge: HardwareInputBridge) {
+    val context = LocalContext.current
+    val firebaseReady = remember(context) {
+        runCatching {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        }.getOrDefault(false)
+    }
+
+    if (!firebaseReady) {
+        key("local_ghost_player") {
+            AuthenticatedGhostsApp(
+                currentUserId = "local_ghost_player",
+                firebaseEnabled = false,
+                inputBridge = inputBridge,
+                onSignedOut = {}
+            )
+        }
+        return
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
@@ -109,6 +129,7 @@ fun AppNavigation(inputBridge: HardwareInputBridge) {
         key(uid) {
             AuthenticatedGhostsApp(
                 currentUserId = uid,
+                firebaseEnabled = true,
                 inputBridge = inputBridge,
                 onSignedOut = { currentUser = null }
             )
@@ -119,6 +140,7 @@ fun AppNavigation(inputBridge: HardwareInputBridge) {
 @Composable
 private fun AuthenticatedGhostsApp(
     currentUserId: String,
+    firebaseEnabled: Boolean,
     inputBridge: HardwareInputBridge,
     onSignedOut: () -> Unit
 ) {
@@ -127,15 +149,19 @@ private fun AuthenticatedGhostsApp(
     val credentialManager = remember { CredentialManager.create(context) }
 
     val viewModel: GhostsViewModel = viewModel(
-        key = currentUserId,
+        key = "$currentUserId:$firebaseEnabled",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
-                val repo = FirebaseRepository(db)
+                val repo = if (firebaseEnabled) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val db = FirebaseFirestore.getInstance(databaseId)
+                    FirebaseRepository(db)
+                } else {
+                    null
+                }
                 val store = ControlsDataStore(app)
                 val lan = LocalLanMultiplayer(app)
                 GhostsViewModel(repo, store, lan, currentUserId)
@@ -193,7 +219,9 @@ private fun AuthenticatedGhostsApp(
                     },
                     onSignOut = {
                         viewModel.endActiveMatch()
-                        signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
+                        if (firebaseEnabled) {
+                            signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
+                        }
                     }
                 )
             }
