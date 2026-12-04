@@ -1,0 +1,269 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMapId(mapId) {
+      return mapId is string && mapId in ['gas_station', 'bunker_lab', 'asylum_alley'];
+    }
+
+    function isValidSurvivorProfile(data) {
+      return data.keys().hasAll([
+               'userId', 'callsign', 'bestRound', 'totalKills', 'matchesPlayed',
+               'aimSensitivity', 'touchScale', 'invertY', 'autoSprint', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'callsign', 'bestRound', 'totalKills', 'matchesPlayed',
+               'aimSensitivity', 'touchScale', 'invertY', 'autoSprint', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
+             data.bestRound is int && data.bestRound >= 0 && data.bestRound <= 9999 &&
+             data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 10000000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000 &&
+             data.aimSensitivity is number && data.aimSensitivity >= 0.1 && data.aimSensitivity <= 5.0 &&
+             data.touchScale is number && data.touchScale >= 0.5 && data.touchScale <= 2.0 &&
+             data.invertY is bool &&
+             data.autoSprint is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedMatch(data) {
+      return data.keys().hasAll([
+               'userId', 'mapId', 'round', 'points', 'kills', 'headshots', 'health', 'maxHealth',
+               'primaryWeaponId', 'primaryAmmoInMag', 'primaryReserveAmmo', 'primaryPapped',
+               'secondaryWeaponId', 'secondaryAmmoInMag', 'secondaryReserveAmmo', 'secondaryPapped',
+               'thirdWeaponId', 'thirdAmmoInMag', 'thirdReserveAmmo', 'thirdPapped',
+               'activeSlot', 'grenades', 'perks', 'openedDoors', 'powerOn', 'mysteryBoxUses',
+               'playerX', 'playerZ', 'playerYaw', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'mapId', 'round', 'points', 'kills', 'headshots', 'health', 'maxHealth',
+               'primaryWeaponId', 'primaryAmmoInMag', 'primaryReserveAmmo', 'primaryPapped',
+               'secondaryWeaponId', 'secondaryAmmoInMag', 'secondaryReserveAmmo', 'secondaryPapped',
+               'thirdWeaponId', 'thirdAmmoInMag', 'thirdReserveAmmo', 'thirdPapped',
+               'activeSlot', 'grenades', 'perks', 'openedDoors', 'powerOn', 'mysteryBoxUses',
+               'playerX', 'playerZ', 'playerYaw', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidMapId(data.mapId) &&
+             data.round is int && data.round >= 1 && data.round <= 999 &&
+             data.points is int && data.points >= 0 && data.points <= 9999999 &&
+             data.kills is int && data.kills >= 0 && data.kills <= 999999 &&
+             data.headshots is int && data.headshots >= 0 && data.headshots <= 999999 &&
+             data.health is int && data.health >= 0 && data.health <= 300 &&
+             data.maxHealth is int && data.maxHealth >= 100 && data.maxHealth <= 300 &&
+             data.primaryWeaponId is string && data.primaryWeaponId.size() >= 1 && data.primaryWeaponId.size() <= 40 &&
+             data.primaryAmmoInMag is int && data.primaryAmmoInMag >= 0 && data.primaryAmmoInMag <= 999 &&
+             data.primaryReserveAmmo is int && data.primaryReserveAmmo >= 0 && data.primaryReserveAmmo <= 9999 &&
+             data.primaryPapped is bool &&
+             data.secondaryWeaponId is string && data.secondaryWeaponId.size() <= 40 &&
+             data.secondaryAmmoInMag is int && data.secondaryAmmoInMag >= 0 && data.secondaryAmmoInMag <= 999 &&
+             data.secondaryReserveAmmo is int && data.secondaryReserveAmmo >= 0 && data.secondaryReserveAmmo <= 9999 &&
+             data.secondaryPapped is bool &&
+             data.thirdWeaponId is string && data.thirdWeaponId.size() <= 40 &&
+             data.thirdAmmoInMag is int && data.thirdAmmoInMag >= 0 && data.thirdAmmoInMag <= 999 &&
+             data.thirdReserveAmmo is int && data.thirdReserveAmmo >= 0 && data.thirdReserveAmmo <= 9999 &&
+             data.thirdPapped is bool &&
+             data.activeSlot is int && data.activeSlot >= 0 && data.activeSlot <= 2 &&
+             data.grenades is int && data.grenades >= 0 && data.grenades <= 8 &&
+             data.perks is list && data.perks.size() <= 8 && (data.perks.size() == 0 || data.perks[0] is string) &&
+             data.openedDoors is list && data.openedDoors.size() <= 16 && (data.openedDoors.size() == 0 || data.openedDoors[0] is string) &&
+             data.powerOn is bool &&
+             data.mysteryBoxUses is int && data.mysteryBoxUses >= 0 && data.mysteryBoxUses <= 9999 &&
+             data.playerX is number && data.playerX >= -500.0 && data.playerX <= 500.0 &&
+             data.playerZ is number && data.playerZ >= -500.0 && data.playerZ <= 500.0 &&
+             data.playerYaw is number && data.playerYaw >= -1000.0 && data.playerYaw <= 1000.0 &&
+             data.status is string && data.status in ['active', 'finished'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLobby(data) {
+      return data.keys().hasAll([
+               'hostId', 'mapId', 'status', 'round', 'powerOn', 'openedDoors', 'memberUids', 'maxPlayers', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostId', 'mapId', 'status', 'round', 'powerOn', 'openedDoors', 'memberUids', 'maxPlayers', 'createdAt', 'updatedAt'
+             ]) &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             isValidMapId(data.mapId) &&
+             data.status is string && data.status in ['waiting', 'playing', 'finished'] &&
+             data.round is int && data.round >= 1 && data.round <= 999 &&
+             data.powerOn is bool &&
+             data.openedDoors is list && data.openedDoors.size() <= 16 && (data.openedDoors.size() == 0 || data.openedDoors[0] is string) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 && data.memberUids[0] is string &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLobbyPlayer(data) {
+      return data.keys().hasAll([
+               'playerId', 'lobbyId', 'callsign', 'memberUids', 'posX', 'posY', 'posZ', 'yaw',
+               'posture', 'weaponId', 'health', 'points', 'kills', 'downed', 'ready', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'playerId', 'lobbyId', 'callsign', 'memberUids', 'posX', 'posY', 'posZ', 'yaw',
+               'posture', 'weaponId', 'health', 'points', 'kills', 'downed', 'ready', 'updatedAt'
+             ]) &&
+             data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 128 &&
+             data.lobbyId is string && data.lobbyId.size() >= 1 && data.lobbyId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 32 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 4 && data.memberUids[0] is string &&
+             data.posX is number && data.posX >= -500.0 && data.posX <= 500.0 &&
+             data.posY is number && data.posY >= -50.0 && data.posY <= 50.0 &&
+             data.posZ is number && data.posZ >= -500.0 && data.posZ <= 500.0 &&
+             data.yaw is number && data.yaw >= -1000.0 && data.yaw <= 1000.0 &&
+             data.posture is string && data.posture in ['stand', 'crouch', 'prone', 'slide', 'dive'] &&
+             data.weaponId is string && data.weaponId.size() >= 1 && data.weaponId.size() <= 40 &&
+             data.health is int && data.health >= 0 && data.health <= 300 &&
+             data.points is int && data.points >= 0 && data.points <= 9999999 &&
+             data.kills is int && data.kills >= 0 && data.kills <= 999999 &&
+             data.downed is bool &&
+             data.ready is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidSurvivorProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidSurvivorProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'callsign', 'bestRound', 'totalKills', 'matchesPlayed',
+                         'aimSensitivity', 'touchScale', 'invertY', 'autoSprint', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /savedMatches/{saveId} {
+        allow get: if isOwner(userId) && isValidId(saveId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(saveId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidSavedMatch(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(saveId) &&
+                         existing().status != 'finished' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSavedMatch(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'mapId', 'round', 'points', 'kills', 'headshots', 'health', 'maxHealth',
+                           'primaryWeaponId', 'primaryAmmoInMag', 'primaryReserveAmmo', 'primaryPapped',
+                           'secondaryWeaponId', 'secondaryAmmoInMag', 'secondaryReserveAmmo', 'secondaryPapped',
+                           'thirdWeaponId', 'thirdAmmoInMag', 'thirdReserveAmmo', 'thirdPapped',
+                           'activeSlot', 'grenades', 'perks', 'openedDoors', 'powerOn', 'mysteryBoxUses',
+                           'playerX', 'playerZ', 'playerYaw', 'status', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(saveId);
+      }
+    }
+
+    match /lobbies/{lobbyId} {
+      allow get: if isSignedIn() && isValidId(lobbyId);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+      allow create: if isSignedIn() &&
+                       isValidId(lobbyId) &&
+                       isValidLobby(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().status == 'waiting';
+      allow update: if isSignedIn() &&
+                       isValidId(lobbyId) &&
+                       isValidLobby(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Join waiting lobby by room code
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           existing().status == 'waiting' &&
+                           existing().memberUids.size() < existing().maxPlayers &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action: Non-host member leaves lobby
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           request.auth.uid != existing().hostId &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action: Lobby member syncs map, round, power, doors, or match status
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'mapId', 'status', 'round', 'powerOn', 'openedDoors', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(lobbyId) && existing().hostId == request.auth.uid;
+
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidId(lobbyId) && isValidId(playerId) && (request.auth.uid in resource.data.memberUids);
+        allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() &&
+                         isValidId(lobbyId) &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         incoming().playerId == request.auth.uid &&
+                         incoming().lobbyId == lobbyId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isValidLobbyPlayer(incoming()) &&
+                         exists(/databases/$(database)/documents/lobbies/$(lobbyId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/lobbies/$(lobbyId)).data.memberUids;
+        allow update: if isSignedIn() &&
+                         isValidId(lobbyId) &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         incoming().playerId == existing().playerId &&
+                         incoming().lobbyId == existing().lobbyId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isValidLobbyPlayer(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'callsign', 'memberUids', 'posX', 'posY', 'posZ', 'yaw',
+                           'posture', 'weaponId', 'health', 'points', 'kills', 'downed', 'ready', 'updatedAt'
+                         ]);
+        allow delete: if isSignedIn() && isValidId(lobbyId) && isValidId(playerId) && request.auth.uid == playerId;
+      }
+    }
+  }
+}

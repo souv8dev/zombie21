@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "SurvivorProfile": {
+      "title": "SurvivorProfile",
+      "description": "Player career statistics and customizable control preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "callsign": { "type": "string" },
+        "bestRound": { "type": "integer" },
+        "totalKills": { "type": "integer" },
+        "matchesPlayed": { "type": "integer" },
+        "aimSensitivity": { "type": "number" },
+        "touchScale": { "type": "number" },
+        "invertY": { "type": "boolean" },
+        "autoSprint": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "callsign", "bestRound", "totalKills", "matchesPlayed", "aimSensitivity", "touchScale", "invertY", "autoSprint", "createdAt", "updatedAt"]
+    },
+    "SavedMatch": {
+      "title": "SavedMatch",
+      "description": "Saved zombies match state allowing players to resume exact round, weapons, perks, doors, and position.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mapId": { "type": "string", "enum": ["gas_station", "bunker_lab", "asylum_alley"] },
+        "round": { "type": "integer" },
+        "points": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "headshots": { "type": "integer" },
+        "health": { "type": "integer" },
+        "maxHealth": { "type": "integer" },
+        "primaryWeaponId": { "type": "string" },
+        "primaryAmmoInMag": { "type": "integer" },
+        "primaryReserveAmmo": { "type": "integer" },
+        "primaryPapped": { "type": "boolean" },
+        "secondaryWeaponId": { "type": "string" },
+        "secondaryAmmoInMag": { "type": "integer" },
+        "secondaryReserveAmmo": { "type": "integer" },
+        "secondaryPapped": { "type": "boolean" },
+        "thirdWeaponId": { "type": "string" },
+        "thirdAmmoInMag": { "type": "integer" },
+        "thirdReserveAmmo": { "type": "integer" },
+        "thirdPapped": { "type": "boolean" },
+        "activeSlot": { "type": "integer" },
+        "grenades": { "type": "integer" },
+        "perks": { "type": "array" },
+        "openedDoors": { "type": "array" },
+        "powerOn": { "type": "boolean" },
+        "mysteryBoxUses": { "type": "integer" },
+        "playerX": { "type": "number" },
+        "playerZ": { "type": "number" },
+        "playerYaw": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "finished"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "userId", "mapId", "round", "points", "kills", "headshots", "health", "maxHealth",
+        "primaryWeaponId", "primaryAmmoInMag", "primaryReserveAmmo", "primaryPapped",
+        "secondaryWeaponId", "secondaryAmmoInMag", "secondaryReserveAmmo", "secondaryPapped",
+        "thirdWeaponId", "thirdAmmoInMag", "thirdReserveAmmo", "thirdPapped",
+        "activeSlot", "grenades", "perks", "openedDoors", "powerOn", "mysteryBoxUses",
+        "playerX", "playerZ", "playerYaw", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "MultiplayerLobby": {
+      "title": "MultiplayerLobby",
+      "description": "Online co-op zombies lobby supporting up to 4 survivors.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "mapId": { "type": "string", "enum": ["gas_station", "bunker_lab", "asylum_alley"] },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "round": { "type": "integer" },
+        "powerOn": { "type": "boolean" },
+        "openedDoors": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "maxPlayers": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["hostId", "mapId", "status", "round", "powerOn", "openedDoors", "memberUids", "maxPlayers", "createdAt", "updatedAt"]
+    },
+    "LobbyPlayerState": {
+      "title": "LobbyPlayerState",
+      "description": "Real-time co-op survivor position, weapon, score, and vitals inside a lobby.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string" },
+        "lobbyId": { "type": "string" },
+        "callsign": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "posZ": { "type": "number" },
+        "yaw": { "type": "number" },
+        "posture": { "type": "string", "enum": ["stand", "crouch", "prone", "slide", "dive"] },
+        "weaponId": { "type": "string" },
+        "health": { "type": "integer" },
+        "points": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "downed": { "type": "boolean" },
+        "ready": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["playerId", "lobbyId", "callsign", "memberUids", "posX", "posY", "posZ", "yaw", "posture", "weaponId", "health", "points", "kills", "downed", "ready", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/SurvivorProfile" },
+      "description": "User profile, career stats, and sensitivity/control settings."
+    },
+    "/users/{userId}/savedMatches/{saveId}": {
+      "schema": { "$ref": "#/entities/SavedMatch" },
+      "description": "User-owned saved zombie match states."
+    },
+    "/lobbies/{lobbyId}": {
+      "schema": { "$ref": "#/entities/MultiplayerLobby" },
+      "description": "Online co-op zombies match rooms."
+    },
+    "/lobbies/{lobbyId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/LobbyPlayerState" },
+      "description": "Real-time survivor state synced among lobby members."
+    }
+  }
+}

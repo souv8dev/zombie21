@@ -1,0 +1,6 @@
+{
+  "name": "Ghosts Zombies",
+  "description": "COD-inspired 3D survival zombies FPS with iconic maps, perks, Pack-a-Punch, wonder weapons, local & online multiplayer, and customizable controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
